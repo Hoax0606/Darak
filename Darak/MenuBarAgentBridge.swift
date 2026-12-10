@@ -98,17 +98,24 @@ final class MenuBarAgentBridge {
     var isRestricting: Bool { active != nil }
 
     /// `completion`은 메인 스레드에서 한 번 불린다. 두 번째 인자는 활성화까지 걸린 시간(초).
-    func restrict(allowedBundleIDs: [String], completion: @escaping (Error?, TimeInterval) -> Void) {
+    func restrict(
+        allowedSystemItems: [NSNumber] = SystemItems.allowedIdentifiers,
+        allowedBundleIDs: [String],
+        completion: @escaping (Error?, TimeInterval) -> Void
+    ) {
         guard let classes else {
             completion(MenuBarAgentBridgeError.unavailable, 0)
             return
         }
-        guard let configuration = Self.makeConfiguration(classes.configuration, bundleIDs: allowedBundleIDs) else {
+        guard let configuration = Self.makeConfiguration(
+            classes.configuration, systemItems: allowedSystemItems, bundleIDs: allowedBundleIDs)
+        else {
             completion(MenuBarAgentBridgeError.configurationFailed, 0)
             return
         }
 
-        release()
+        // 이전 제한은 새 제한이 걸린 뒤에 푼다. 먼저 풀면 그 사이 숨긴 항목이 잠깐 보인다.
+        nonisolated(unsafe) let previous = active
         generation += 1
         let requestGeneration = generation
         let assertion = unsafeBitCast(classes.assertion.init(), to: AssessmentModeAssertion.self)
@@ -117,8 +124,10 @@ final class MenuBarAgentBridge {
         assertion.activate(with: configuration) { [weak self] error in
             let message = error.map { "\($0.localizedDescription) [\($0.domain) \($0.code)]" }
             let elapsed = Date().timeIntervalSince(start)
+            let bridge = self
             Task { @MainActor in
-                guard let self, self.generation == requestGeneration else { return }
+                previous?.invalidate()
+                guard let self = bridge, self.generation == requestGeneration else { return }
                 if let message {
                     self.release()
                     completion(MenuBarAgentBridgeError.activation(message), elapsed)
@@ -135,10 +144,12 @@ final class MenuBarAgentBridge {
     }
 
     /// `[[MBAssessmentModeConfiguration alloc] initWithAllowedSystemItems:allowedBundleIdentifiers:]`
-    private static func makeConfiguration(_ cls: NSObject.Type, bundleIDs: [String]) -> AnyObject? {
+    private static func makeConfiguration(
+        _ cls: NSObject.Type, systemItems: [NSNumber], bundleIDs: [String]
+    ) -> AnyObject? {
         // alloc의 +1은 init이 소비하고, init이 돌려준 +1은 우리가 소유한다.
         let allocated = (cls as AnyObject).perform(NSSelectorFromString("alloc"))?.takeUnretainedValue()
-        let systemItems = SystemItems.allowedIdentifiers as NSArray
-        return allocated?.perform(configurationInit, with: systemItems, with: bundleIDs as NSArray)?.takeRetainedValue()
+        return allocated?.perform(configurationInit, with: systemItems as NSArray, with: bundleIDs as NSArray)?
+            .takeRetainedValue()
     }
 }

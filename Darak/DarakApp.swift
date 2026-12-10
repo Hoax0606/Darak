@@ -4,38 +4,95 @@ import SwiftUI
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        Window("검증 A", id: "verifyA") {
-            ContentView()
+        // 창은 AppDelegate가 직접 띄운다. 메뉴바 클릭과 앱 재실행에서 열어야 하기 때문이다.
+        Settings {
+            EmptyView()
         }
-        .windowResizability(.contentSize)
     }
 }
 
-/// 어떤 경로로 끝나든 숨김을 풀고 종료한다. SIGKILL(Xcode 정지 등)은 잡을 수 없다.
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    private let store = ZoneStore()
+    private lazy var controller = HidingController(store: store)
+    private lazy var input = MenuBarInput(controller: controller)
+    private lazy var arranger = ItemArranger(store: store)
+    private var layoutWindow: NSWindow?
     private var signalSources: [DispatchSourceSignal] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // LSUIElement 앱은 창이 뒤에 열릴 수 있어 앞으로 가져온다.
-        NSApp.activate()
+        installSignalHandlers()
+        input.onMenuRequest = { [weak self] location in
+            self?.showMenu(at: location)
+        }
+        input.start()
+        controller.reconcile()
 
+        // 처음 실행했거나 권한이 없으면 창을 띄운다. 로그인 시 실행에서는 조용히 시작한다.
+        if store.zones.isEmpty || !AXIsProcessTrusted() {
+            showLayout()
+        }
+    }
+
+    /// Finder 등에서 다시 실행하면 배치 창을 연다.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showLayout()
+        return false
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        controller.shutdown()
+    }
+
+    // MARK: - 배치 창
+
+    @objc private func showLayout() {
+        if layoutWindow == nil {
+            let layout = LayoutView(controller: controller, store: store, arranger: arranger)
+            let window = NSWindow(contentViewController: NSHostingController(rootView: layout))
+            window.title = "Darak"
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            layoutWindow = window
+        }
+        if layoutWindow?.isVisible == false {
+            controller.setRevealAll(true)
+        }
+        layoutWindow?.center()
+        layoutWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        controller.setRevealAll(false)
+        // 다음에 열 때 목록을 새로 읽도록 창을 새로 만든다.
+        layoutWindow = nil
+    }
+
+    // MARK: - 우클릭 메뉴
+
+    private func showMenu(at location: CGPoint) {
+        let menu = NSMenu()
+        let layoutItem = NSMenuItem(title: "배치 설정…", action: #selector(showLayout), keyEquivalent: "")
+        layoutItem.target = self
+        menu.addItem(layoutItem)
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Darak 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: ""))
+        menu.popUp(positioning: nil, at: location, in: nil)
+    }
+
+    // MARK: - 종료 시 복구
+
+    /// SIGTERM 등으로 끝나도 숨김을 푼다. SIGKILL은 잡을 수 없지만 MenuBarAgent가 알아서 푼다.
+    private func installSignalHandlers() {
         for sig in [SIGTERM, SIGINT, SIGHUP] {
             signal(sig, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
-            source.setEventHandler {
-                VerifyAModel.shared.release(reason: "시그널 \(sig)")
+            source.setEventHandler { [weak self] in
+                self?.controller.shutdown()
                 exit(0)
             }
             source.resume()
             signalSources.append(source)
         }
-    }
-
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
-    }
-
-    func applicationWillTerminate(_ notification: Notification) {
-        VerifyAModel.shared.release(reason: "앱 종료")
     }
 }
