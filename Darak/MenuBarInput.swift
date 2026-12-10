@@ -2,26 +2,24 @@ import AppKit
 import ApplicationServices
 
 /// 메뉴바 클릭을 전역으로 지켜본다. 손쉬운 사용 권한이 있어야 위치를 판별할 수 있다.
-/// - 빈 곳 좌클릭: 펼침 ↔ 접힘
+/// - 빈 곳 좌클릭: 펼침 ↔ 접힘 (표시 방식이 "메뉴바 안"일 때만)
 /// - 빈 곳 우클릭: 메뉴
 /// 숨김은 시스템 스위치로 하므로 다른 아이콘(시계, 배터리 등)의 클릭은 건드리지 않는다.
 final class MenuBarInput {
-    /// 우리가 보낸 마우스 이벤트에 붙이는 표식. 이 표식이 있으면 무시한다.
-    static let syntheticMarker: Int64 = 0x4441_5241
-
     private let controller: HidingController
+    private let preferences: Preferences
     private var monitor: Any?
 
     /// 빈 곳 우클릭 시 불린다. 인자는 화면 좌표(Cocoa, 왼쪽 아래 원점).
     var onMenuRequest: ((CGPoint) -> Void)?
 
-    init(controller: HidingController) {
+    init(controller: HidingController, preferences: Preferences) {
         self.controller = controller
+        self.preferences = preferences
     }
 
     func start() {
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
-            guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != Self.syntheticMarker else { return }
             let location = NSEvent.mouseLocation
             let isRight = event.type == .rightMouseDown
             MainActor.assumeIsolated {
@@ -39,7 +37,7 @@ final class MenuBarInput {
             guard isEmpty else { return }
             if isRight {
                 onMenuRequest?(location)
-            } else {
+            } else if preferences.displayMode == .inline {
                 controller.toggle()
             }
         }

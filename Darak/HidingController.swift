@@ -47,6 +47,23 @@ final class HidingController {
         reconcile()
     }
 
+    /// 잠깐 모두 보이게 한 뒤 `work`(캡처, 순서 정리)를 하고 원래 상태로 되돌린다.
+    func revealAll(during work: () async -> Void) async {
+        let previous = state
+        state = .revealedAll
+        reconcile()
+        // 켜진 아이콘이 메뉴바에 다시 배치될 때까지 기다린다(검증 D2: 약 85 ms).
+        try? await Task.sleep(for: .milliseconds(300))
+        await work()
+        state = previous == .revealedAll ? .collapsed : previous
+        reconcile()
+    }
+
+    /// 시스템 목록에 있어 숨길 수 있는 앱. 읽지 못하면 nil.
+    func hideableBundleIDs() -> Set<String>? {
+        tracked.knownBundleIDs()
+    }
+
     /// 종료 직전에 부른다. Darak이 끈 앱을 모두 다시 켠다.
     func shutdown() {
         apply(hidden: [])
@@ -57,12 +74,27 @@ final class HidingController {
         apply(hidden: hiddenBundleIDs)
     }
 
+    /// Darak Bar에서 누른 앱. 메뉴를 쓰는 동안 이 앱만 보이게 한다.
+    @ObservationIgnored private var peeking: String?
+
+    func peek(_ bundleID: String) {
+        peeking = bundleID
+        reconcile()
+    }
+
+    func endPeek() {
+        peeking = nil
+        reconcile()
+    }
+
     private var hiddenBundleIDs: Set<String> {
-        switch state {
-        case .collapsed: store.bundleIDs(in: [.hidden, .alwaysHidden])
-        case .expanded: store.bundleIDs(in: [.alwaysHidden])
-        case .revealedAll: []
-        }
+        let hidden: Set<String> =
+            switch state {
+            case .collapsed: store.bundleIDs(in: [.hidden, .alwaysHidden])
+            case .expanded: store.bundleIDs(in: [.alwaysHidden])
+            case .revealedAll: []
+            }
+        return peeking.map { hidden.subtracting([$0]) } ?? hidden
     }
 
     private func apply(hidden: Set<String>) {

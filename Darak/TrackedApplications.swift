@@ -7,37 +7,17 @@ import OSLog
 /// 값은 `{location, menuItemLocations:[…], isAllowed}`.
 /// cfprefsd를 거쳐 쓰면 MenuBarAgent가 바로 반영한다(아이콘이 즉시 사라지고 돌아옴).
 final class TrackedApplications {
-    private static let domain = "group.com.apple.controlcenter" as CFString
-    private static let key = "trackedApplications" as CFString
-    private static let containerPath =
-        (NSHomeDirectory() + "/Library/Group Containers/group.com.apple.controlcenter") as CFString
+    private static let key = "trackedApplications"
     private static let logger = Logger(subsystem: "com.hoax.Darak", category: "tracked")
 
-    // CoreFoundation 비공개 함수. 시그니처는 공개된 역공학 헤더 기준이고 검증 D1에서 동작을 확인했다.
-    private typealias CopyFn = @convention(c) (CFString, CFString, CFString, CFString, CFString) -> Unmanaged<CFPropertyList>?
-    private typealias SetFn = @convention(c) (CFString, CFPropertyList?, CFString, CFString, CFString, CFString) -> Void
-    private typealias SyncFn = @convention(c) (CFString, CFString, CFString, CFString) -> DarwinBoolean
-
-    private let copyValue: CopyFn?
-    private let setValue: SetFn?
-    private let synchronize: SyncFn?
-
-    init() {
-        let handle = dlopen(nil, RTLD_NOW)
-        func symbol<T>(_ name: String, as type: T.Type) -> T? {
-            dlsym(handle, name).map { unsafeBitCast($0, to: type) }
-        }
-        copyValue = symbol("_CFPreferencesCopyValueWithContainer", as: CopyFn.self)
-        setValue = symbol("_CFPreferencesSetValueWithContainer", as: SetFn.self)
-        synchronize = symbol("_CFPreferencesSynchronizeWithContainer", as: SyncFn.self)
-    }
+    private let preferences = ContainerPreferences(group: "group.com.apple.controlcenter")
 
     /// 함수가 있고 목록을 읽을 수 있는지. 권한이 없으면 읽지 못한다.
     var isAvailable: Bool { readEntries() != nil }
 
     /// bundle ID별 isAllowed를 한 번에 바꾼다. 목록에서 찾지 못한 bundle ID를 돌려주고, 쓰지 못하면 nil.
     func setAllowed(_ changes: [String: Bool]) -> Set<String>? {
-        guard let setValue, let synchronize, var entries = readEntries() else { return nil }
+        guard var entries = readEntries() else { return nil }
         // 항목 키가 bundle ID와 같으면 그 항목을 쓴다. 없을 때만 아이콘 주인 목록으로 찾는다
         // (Electron처럼 여러 앱이 공유하는 헬퍼 때문에 엉뚱한 앱이 같이 꺼지지 않게).
         let pairs = stride(from: 0, to: entries.count - 1, by: 2).map { (index: $0, key: Self.bundleID(of: entries[$0])) }
@@ -64,18 +44,25 @@ final class TrackedApplications {
         if modified {
             guard let data = try? PropertyListSerialization.data(fromPropertyList: entries, format: .binary, options: 0)
             else { return nil }
-            setValue(Self.key, data as CFData, Self.domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost, Self.containerPath)
-            let synced = synchronize(Self.domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost, Self.containerPath).boolValue
+            let synced = preferences.set(data, forKey: Self.key)
             Self.logger.info("wrote \(changes.count) changes, synced: \(synced)")
         }
         return missing
     }
 
+    /// 목록에 있는 모든 bundle ID(항목 키와 아이콘 주인). 읽지 못하면 nil.
+    func knownBundleIDs() -> Set<String>? {
+        guard let entries = readEntries() else { return nil }
+        var result = Set<String>()
+        for index in stride(from: 0, to: entries.count - 1, by: 2) {
+            if let id = Self.bundleID(of: entries[index]) { result.insert(id) }
+            result.formUnion(Self.locationIDs(entries[index + 1]))
+        }
+        return result
+    }
+
     private func readEntries() -> [Any]? {
-        guard let copyValue,
-            let data = copyValue(Self.key, Self.domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost, Self.containerPath)?
-                .takeRetainedValue() as? Data
-        else { return nil }
+        guard let data = preferences.value(forKey: Self.key) as? Data else { return nil }
         return (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [Any]
     }
 

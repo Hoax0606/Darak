@@ -11,9 +11,25 @@ enum Zone: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .visible: "Visible"
+        case .visible: "Shown"
         case .hidden: "Hidden"
-        case .alwaysHidden: "Always-Hidden"
+        case .alwaysHidden: "Always Hidden"
+        }
+    }
+
+    var caption: String {
+        switch self {
+        case .visible: "항상 메뉴바에 보입니다"
+        case .hidden: "펼치거나 Darak Bar에서 볼 수 있습니다"
+        case .alwaysHidden: "배치 창에서만 보입니다"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .visible: "eye"
+        case .hidden: "eye.slash"
+        case .alwaysHidden: "eye.slash.fill"
         }
     }
 }

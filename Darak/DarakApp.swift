@@ -14,8 +14,11 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let store = ZoneStore()
     private lazy var controller = HidingController(store: store)
-    private lazy var input = MenuBarInput(controller: controller)
+    private let preferences = Preferences()
+    private lazy var input = MenuBarInput(controller: controller, preferences: preferences)
     private lazy var arranger = ItemArranger(store: store)
+    private let catalog = IconCatalog()
+    private lazy var bar = DarakBarController(store: store, controller: controller, catalog: catalog, preferences: preferences)
     private var layoutWindow: NSWindow?
     private var signalSources: [DispatchSourceSignal] = []
 
@@ -25,6 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self?.showMenu(at: location)
         }
         input.start()
+        bar.start()
+        arranger.arrange()
         controller.reconcile()
 
         // 처음 실행했거나 권한이 없으면 창을 띄운다. 로그인 시 실행에서는 조용히 시작한다.
@@ -47,15 +52,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc private func showLayout() {
         if layoutWindow == nil {
-            let layout = LayoutView(controller: controller, store: store, arranger: arranger)
-            let window = NSWindow(contentViewController: NSHostingController(rootView: layout))
+            let layout = LayoutView(controller: controller, store: store, arranger: arranger, catalog: catalog)
+            let hosting = NSHostingController(rootView: layout)
+            // 내용 크기에 맞춰 창이 늘어나지 않게 최소 크기만 따른다.
+            hosting.sizingOptions = .minSize
+            let window = NSWindow(contentViewController: hosting)
+            window.setContentSize(NSSize(width: 900, height: 560))
             window.title = "Darak"
             window.isReleasedWhenClosed = false
             window.delegate = self
             layoutWindow = window
-        }
-        if layoutWindow?.isVisible == false {
-            controller.setRevealAll(true)
         }
         layoutWindow?.center()
         layoutWindow?.makeKeyAndOrderFront(nil)
