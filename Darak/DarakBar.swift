@@ -145,22 +145,27 @@ final class DarakBarController {
         Task { await updateAnchor() }
     }
 
+    /// 배치 화면과 같은 순서(아이콘 하나씩)로 Hidden 아이콘을 모은다.
     private func reloadItems() {
         let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        let entries = catalog.entries.filter { store.zone(for: $0.bundleID) == .hidden && !$0.bundleID.hasPrefix("com.apple.") }
-        model.items = entries.flatMap { entry -> [DarakBarModel.Item] in
-            var images = catalog.images(for: entry)
-            if images.isEmpty, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: entry.bundleID) {
-                let icon = NSWorkspace.shared.icon(forFile: url.path)
-                icon.size = NSSize(width: 18, height: 18)
-                images = [icon]
-            }
-            return images.enumerated().map { index, image in
-                DarakBarModel.Item(
-                    bundleID: entry.bundleID, index: index, name: entry.name, image: image,
-                    isRunning: running.contains(entry.bundleID))
-            }
+        let names = Dictionary(catalog.entries.map { ($0.bundleID, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let icons = catalog.icons.filter { store.zone(for: $0.owner) == .hidden && !$0.owner.hasPrefix("com.apple.") }
+        var countByOwner: [String: Int] = [:]
+        model.items = icons.map { icon in
+            // 메뉴바에서 그 앱의 몇 번째 아이콘인지(왼쪽부터). 누를 때 이 순서로 찾는다.
+            let index = countByOwner[icon.owner, default: 0]
+            countByOwner[icon.owner] = index + 1
+            return DarakBarModel.Item(
+                bundleID: icon.owner, index: index, name: names[icon.owner] ?? icon.owner,
+                image: catalog.image(for: icon) ?? appIcon(icon.owner), isRunning: running.contains(icon.owner))
         }
+    }
+
+    private func appIcon(_ bundleID: String) -> NSImage {
+        let image = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+            .map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSImage(systemSymbolName: "app", accessibilityDescription: nil) ?? NSImage()
+        image.size = NSSize(width: 18, height: 18)
+        return image
     }
 
     /// 메뉴바 바로 아래, 오른쪽 끝을 Shown 아이콘의 왼쪽 끝에 맞춘다(숨긴 아이콘이 원래 있을 자리).

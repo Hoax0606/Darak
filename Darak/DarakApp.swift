@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let store = ZoneStore()
     private lazy var controller = HidingController(store: store)
     private let preferences = Preferences()
+    private let spacing = SpacingSettings()
     private lazy var input = MenuBarInput(controller: controller, preferences: preferences)
     private lazy var arranger = ItemArranger(store: store)
     private let catalog = IconCatalog()
@@ -52,12 +53,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc private func showLayout() {
         if layoutWindow == nil {
-            let layout = LayoutView(controller: controller, store: store, arranger: arranger, catalog: catalog)
-            let hosting = NSHostingController(rootView: layout)
+            let settings = SettingsView(
+                controller: controller, store: store, arranger: arranger, catalog: catalog, preferences: preferences,
+                spacing: spacing)
+            let hosting = NSHostingController(rootView: settings)
             // 내용 크기에 맞춰 창이 늘어나지 않게 최소 크기만 따른다.
             hosting.sizingOptions = .minSize
             let window = NSWindow(contentViewController: hosting)
-            window.setContentSize(NSSize(width: 900, height: 560))
+            window.styleMask.insert(.fullSizeContentView)
+            window.titlebarAppearsTransparent = true
+            window.toolbarStyle = .unified
+            window.setContentSize(NSSize(width: 980, height: 640))
             window.title = "Darak"
             window.isReleasedWhenClosed = false
             window.delegate = self

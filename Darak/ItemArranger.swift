@@ -39,6 +39,71 @@ final class ItemArranger {
         return written ? changes.count : nil
     }
 
+    // MARK: - 아이콘 하나씩 옮기기
+
+    /// 지금 메뉴바에 있는 그 앱의 키들, 왼쪽부터.
+    /// 표에는 없어진 아이콘의 키도 남아 있어서, 앱 설정의 `NSStatusItem Preferred Position <이름>`으로 지금 쓰는 키만 고른다.
+    func keys(for owner: String) -> [String] {
+        guard let positions = readPositions() else { return [] }
+        let lookup = Self.ownerLookup()
+        var keys = positions.keys.filter { Self.owner(of: $0, lookup: lookup) == owner }
+        let active = Self.activeItemNames(of: owner)
+        let filtered = keys.filter { active.contains(Self.itemName(of: $0)) }
+        if !filtered.isEmpty { keys = filtered }
+        return keys.sorted { (positions[$0] ?? 0) > (positions[$1] ?? 0) }
+    }
+
+    /// Apple 항목의 AX 식별자 → 배치 표 키. 모르는 항목은 nil(그 옆에는 놓을 수 없다).
+    static func moduleKey(forIdentifier identifier: String?) -> String? {
+        switch identifier {
+        case "com.apple.menuextra.bluetooth": "module:Bluetooth"
+        case "com.apple.menuextra.battery": "module:Battery"
+        case "com.apple.menuextra.wifi": "module:WiFi"
+        case "com.apple.menuextra.controlcenter": "module:BentoBox-0"
+        case "com.apple.menuextra.clock": "module:Clock"
+        default: nil
+        }
+    }
+
+    /// `keys`(왼쪽부터)를 `target` 키의 왼쪽 또는 오른쪽(`after`)에 연달아 놓는다.
+    /// 다른 키는 건드리지 않고, 옮기는 키의 값만 양옆 키 값 사이로 나눠 준다.
+    @discardableResult
+    func move(_ keys: [String], beside target: String, after: Bool) -> Bool {
+        guard !keys.isEmpty, !keys.contains(target), var positions = readPositions(),
+            let targetValue = positions[target]
+        else { return false }
+        let moving = Set(keys)
+        let others = positions.filter { !moving.contains($0.key) }.map(\.value)
+        // 값이 클수록 왼쪽이다. upper = 왼쪽 경계, lower = 오른쪽 경계.
+        let upper: Double
+        let lower: Double
+        if after {
+            upper = targetValue
+            lower = others.filter { $0 < targetValue }.max() ?? max(targetValue - 2 * Self.step, 0)
+        } else {
+            lower = targetValue
+            upper = others.filter { $0 > targetValue }.min() ?? (targetValue + 2 * Self.step)
+        }
+        let gap = (upper - lower) / Double(keys.count + 1)
+        for (index, key) in keys.enumerated() {
+            positions[key] = upper - gap * Double(index + 1)
+        }
+        let written = preferences.set(positions, forKey: Self.positionsKey)
+        Self.logger.info("placed \(keys.count) items \(after ? "after" : "before") \(target, privacy: .public), written: \(written)")
+        return written
+    }
+
+    private static func itemName(of key: String) -> String {
+        key.range(of: "::").map { String(key[$0.upperBound...]) } ?? key
+    }
+
+    /// 앱 설정에 남아 있는, 지금 쓰는 메뉴바 아이콘 이름들. 샌드박스 앱처럼 읽을 수 없으면 비어 있다.
+    private static func activeItemNames(of bundleID: String) -> Set<String> {
+        let prefix = "NSStatusItem Preferred Position "
+        let keys = CFPreferencesCopyKeyList(bundleID as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String] ?? []
+        return Set(keys.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) })
+    }
+
     private func readPositions() -> [String: Double]? {
         (preferences.value(forKey: Self.positionsKey) as? [String: Any])?.compactMapValues { ($0 as? NSNumber)?.doubleValue }
     }

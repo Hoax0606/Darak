@@ -16,6 +16,17 @@ final class IconCatalog {
         var id: String { bundleID }
     }
 
+    /// 메뉴바 아이콘 하나. `icons`에 실제 메뉴바 순서(왼쪽부터)로 둔다.
+    struct Icon: Codable, Identifiable {
+        let owner: String
+        /// Apple 항목의 AX 식별자(com.apple.menuextra.clock 등).
+        let identifier: String?
+        /// 같은 앱의 몇 번째 아이콘인지(왼쪽부터).
+        let index: Int
+        let image: StoredImage?
+        var id: String { "\(owner)#\(index)" }
+    }
+
     struct StoredImage: Codable {
         let file: String
         let width: Double
@@ -28,9 +39,12 @@ final class IconCatalog {
         return base.appendingPathComponent("Darak/Icons", isDirectory: true)
     }()
     private static let indexFile = directory.appendingPathComponent("index.json")
+    private static let iconsFile = directory.appendingPathComponent("icons.json")
 
     /// 마지막으로 본 실제 메뉴바 순서(왼쪽부터). 실행 중이 아니어서 못 본 앱은 뒤에 남는다.
     private(set) var entries: [Entry] = []
+    /// 아이콘 하나씩, 마지막으로 본 실제 메뉴바 순서(왼쪽부터). 배치 화면이 쓴다.
+    private(set) var icons: [Icon] = []
     @ObservationIgnored private var imageCache: [String: NSImage] = [:]
 
     init() {
@@ -39,18 +53,48 @@ final class IconCatalog {
         {
             entries = saved
         }
+        if let data = try? Data(contentsOf: Self.iconsFile),
+            let saved = try? JSONDecoder().decode([Icon].self, from: data)
+        {
+            icons = saved
+        }
     }
 
     var canCapture: Bool { CGPreflightScreenCaptureAccess() }
 
     /// 저장된 이미지. 없으면 nil.
     func images(for entry: Entry) -> [NSImage] {
-        entry.images.compactMap { stored in
-            if let cached = imageCache[stored.file] { return cached }
-            guard let image = NSImage(contentsOf: Self.directory.appendingPathComponent(stored.file)) else { return nil }
-            image.size = NSSize(width: stored.width, height: stored.height)
-            imageCache[stored.file] = image
-            return image
+        entry.images.compactMap(load)
+    }
+
+    func image(for icon: Icon) -> NSImage? {
+        icon.image.flatMap(load)
+    }
+
+    private func load(_ stored: StoredImage) -> NSImage? {
+        if let cached = imageCache[stored.file] { return cached }
+        guard let image = NSImage(contentsOf: Self.directory.appendingPathComponent(stored.file)) else { return nil }
+        image.size = NSSize(width: stored.width, height: stored.height)
+        imageCache[stored.file] = image
+        return image
+    }
+
+    /// 배치 화면에서 옮긴 순서를 다시 캡처하기 전까지 반영해 둔다.
+    func moveIcons(_ ids: [String], beside target: String, after: Bool) {
+        let moving = icons.filter { ids.contains($0.id) }
+        var rest = icons.filter { !ids.contains($0.id) }
+        guard !moving.isEmpty, let index = rest.firstIndex(where: { $0.id == target }) else { return }
+        rest.insert(contentsOf: moving, at: after ? index + 1 : index)
+        icons = rest
+        save()
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(entries) {
+            try? data.write(to: Self.indexFile)
+        }
+        if let data = try? JSONEncoder().encode(icons) {
+            try? data.write(to: Self.iconsFile)
         }
     }
 
@@ -68,6 +112,7 @@ final class IconCatalog {
         let bars = capture ? await Self.captureMenuBarWindows() : []
 
         var seen: [Entry] = []
+        var seenIcons: [Icon] = []
         for item in items {
             var images: [StoredImage] = []
             let index = seen.first { $0.bundleID == item.owner }?.images.count ?? 0
@@ -82,6 +127,9 @@ final class IconCatalog {
             if let image {
                 images.append(save(image, file: "\(item.owner)-\(index).png", size: item.frame.size))
             }
+            let iconID = "\(item.owner)#\(index)"
+            let oldImage = icons.first { $0.id == iconID }?.image
+            seenIcons.append(Icon(owner: item.owner, identifier: item.identifier, index: index, image: images.first ?? (capture ? nil : oldImage)))
             if let index = seen.firstIndex(where: { $0.bundleID == item.owner }) {
                 seen[index].images += images
             } else {
@@ -93,10 +141,10 @@ final class IconCatalog {
         // 이번에 보지 못한 앱(실행 중 아님)은 예전 정보를 뒤에 남긴다.
         let missing = entries.filter { old in !seen.contains { $0.bundleID == old.bundleID } }
         entries = seen + missing
+        let missingIcons = icons.filter { old in !seen.contains { $0.bundleID == old.owner } }
+        icons = seenIcons + missingIcons
         imageCache = [:]
-        if let data = try? JSONEncoder().encode(entries) {
-            try? data.write(to: Self.indexFile)
-        }
+        save()
         Self.logger.info("refreshed \(items.count) items, captured: \(capture), bar windows: \(bars.count)")
     }
 
