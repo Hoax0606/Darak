@@ -64,13 +64,19 @@ final class HidingController {
         tracked.knownBundleIDs()
     }
 
+    /// 종료가 시작됐는지. 그 뒤에는 다시 숨기지 않는다.
+    @ObservationIgnored private var isShutDown = false
+
     /// 종료 직전에 부른다. Darak이 끈 앱을 모두 다시 켠다.
+    /// 설정 창이 열린 채로 종료하면 이 뒤에 창이 닫히며 reconcile()이 불리므로, 이후 호출은 무시한다.
     func shutdown() {
         apply(hidden: [])
+        isShutDown = true
     }
 
     /// 현재 상태에 맞게 스위치를 맞춘다. 바뀐 것이 없으면 쓰지 않는다.
     func reconcile() {
+        guard !isShutDown else { return }
         apply(hidden: hiddenBundleIDs)
     }
 

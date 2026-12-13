@@ -23,6 +23,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var layoutWindow: NSWindow?
     private var signalSources: [DispatchSourceSignal] = []
 
+    /// 로그인 항목으로 자동 실행됐는지. 실행 Apple Event는 이 시점에만 읽을 수 있다.
+    private var launchedAtLogin = false
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        launchedAtLogin = event?.eventID == kAEOpenApplication
+            && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         installSignalHandlers()
         input.onMenuRequest = { [weak self] location in
@@ -33,8 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         arranger.arrange()
         controller.reconcile()
 
-        // 처음 실행했거나 권한이 없으면 창을 띄운다. 로그인 시 실행에서는 조용히 시작한다.
-        if store.zones.isEmpty || !AXIsProcessTrusted() {
+        // 직접 실행하면 설정 창을 연다. 로그인 시 자동 실행이면 조용히 시작하되, 권한이 없으면 알리려고 연다.
+        if !launchedAtLogin || !AXIsProcessTrusted() {
             showLayout()
         }
     }

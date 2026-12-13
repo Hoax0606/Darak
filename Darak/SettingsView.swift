@@ -399,10 +399,8 @@ private struct PermissionsPage: View {
 
 private struct AboutPage: View {
     private var version: String {
-        let info = Bundle.main.infoDictionary
-        let short = info?["CFBundleShortVersionString"] as? String ?? "?"
-        let build = info?["CFBundleVersion"] as? String ?? "?"
-        return "버전 \(short) (\(build))"
+        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        return "버전 \(short)"
     }
 
     var body: some View {
