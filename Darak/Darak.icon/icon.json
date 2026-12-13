@@ -1,0 +1,39 @@
+{
+  "fill" : "system-light",
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "image-name" : "5-slats.svg",
+          "name" : "5-slats"
+        },
+        {
+          "image-name" : "4-items.svg",
+          "name" : "4-items"
+        },
+        {
+          "image-name" : "3-pane.svg",
+          "name" : "3-pane"
+        },
+        {
+          "image-name" : "2-frame.svg",
+          "name" : "2-frame"
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.3
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "circles" : [
+      "watchOS"
+    ],
+    "squares" : "shared"
+  }
+}
