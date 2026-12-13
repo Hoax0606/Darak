@@ -241,6 +241,12 @@ struct LayoutView: View {
     /// 창을 열 때와 [다시 캡처]: 순서를 맞춘 뒤, 잠깐 모두 보이게 해서 순서와 모양을 읽는다.
     private func refreshAll() async {
         guard !isBusy else { return }
+        // Xcode 미리보기에서는 실제 메뉴바(숨김 스위치, 배치 표)를 바꾸지 않고 저장된 것만 보여준다.
+        if ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1" {
+            matchKeys()
+            hideable = controller.hideableBundleIDs()
+            return
+        }
         isBusy = true
         status = "아이콘 읽는 중…"
         arranger.arrange()
