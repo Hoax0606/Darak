@@ -12,3 +12,6 @@ build/
 # Swift Package Manager
 .build/
 .swiftpm/
+
+# 배포 파일
+dist/

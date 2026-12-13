@@ -10,6 +10,7 @@
 ![macOS 27](https://img.shields.io/badge/macOS-27%20Golden%20Gate-111827?logo=apple&logoColor=white)
 ![Swift](https://img.shields.io/badge/Swift-SwiftUI%20%2B%20AppKit-F05138?logo=swift&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-3FBF9A)
+[![Release](https://img.shields.io/github/v/release/Hoax0606/Darak?label=download&color=FFD56B)](https://github.com/Hoax0606/Darak/releases/latest)
 
 </div>
 
@@ -55,9 +56,21 @@ Darak은 macOS 27이 제공하는 설정을 그대로 사용해서 아이콘을 
 - **권한**: 필요한 권한의 상태와 시스템 설정 바로가기
 - **정보**: 버전과 라이선스
 
+## 설치
+
+1. [Releases](https://github.com/Hoax0606/Darak/releases/latest)에서 **`Darak-x.y.z.dmg`**를 내려받습니다. (ZIP도 있습니다.)
+2. DMG를 열고 **Darak을 Applications 폴더로 끌어다 놓습니다.**
+3. 응용 프로그램에서 Darak을 실행합니다.
+   - 처음 실행하면 **"Apple이 악성 코드가 없음을 확인할 수 없습니다"** 같은 경고가 뜹니다. Darak은 아직 Developer ID 서명과 Apple 공증을 받지 않았기 때문입니다.
+   - **시스템 설정 → 개인정보 보호 및 보안**으로 가서 아래쪽의 **"그래도 열기"**를 누른 뒤 다시 실행합니다.
+   - 또는 터미널에서 `xattr -dr com.apple.quarantine /Applications/Darak.app`를 실행해도 됩니다.
+4. 설정 창의 **권한** 탭에서 손쉬운 사용, 전체 디스크 접근(필수)과 화면 기록(선택)을 허용합니다.
+
+Darak을 종료하면 숨겼던 아이콘이 모두 다시 나타납니다. 지우려면 Darak을 종료한 뒤 응용 프로그램에서 휴지통으로 옮기면 됩니다.
+
 ## 사용법
 
-1. Darak을 실행하면 설정 창이 열립니다. 권한 탭을 보고 필요한 권한을 허용합니다.
+1. Darak을 실행하면 설정 창이 열립니다. (로그인 시 자동 실행일 때는 조용히 시작합니다.)
 2. **배치** 탭에서 아이콘을 Hidden이나 Always Hidden 줄로 끌어다 놓습니다. 같은 줄 안에서 끌면 순서가 바뀝니다.
 3. 숨긴 아이콘은 메뉴바에 마우스를 올려 Darak Bar에서 꺼내 씁니다.
 4. Darak은 메뉴바에 자기 아이콘을 두지 않습니다.
@@ -81,7 +94,7 @@ Darak은 네트워크에 연결하지 않습니다.
 
 ## 빌드
 
-배포용 바이너리는 아직 없습니다. 직접 빌드해서 사용합니다.
+직접 빌드할 수도 있습니다.
 
 ```sh
 git clone https://github.com/Hoax0606/Darak.git
@@ -91,6 +104,8 @@ open Darak/Darak.xcodeproj
 1. 타깃 **Darak → Signing & Capabilities**에서 Team을 자신의 계정으로 바꿉니다.
 2. **Product → Run**(⌘R)으로 실행하거나, **Product → Archive**로 앱을 만들어 `/Applications`(응용 프로그램)에 넣습니다.
 3. 앱 위치나 서명이 바뀌면 권한을 다시 허용해야 할 수 있습니다.
+
+배포용 DMG와 ZIP은 터미널에서 `./scripts/make-dmg.sh`를 실행하면 `dist/`에 만들어집니다.
 
 ## 동작 방식
 
